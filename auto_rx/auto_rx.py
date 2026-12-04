@@ -297,7 +297,8 @@ def start_decoder(freq, sonde_type, continuous=False):
             experimental_decoder=config["experimental_decoders"][_exp_sonde_type],
             save_raw_hex=config["save_raw_hex"],
             wideband_sondes=config["wideband_sondes"],
-            close_on_encrypted=config["close_on_encrypted"]
+            close_on_encrypted=config["close_on_encrypted"],
+            upload_raw_frames=config["upload_raw_frames"]
         )
         autorx.sdr_list[_device_idx]["task"] = autorx.task_list[freq]["task"]
 
@@ -1136,10 +1137,16 @@ def main():
                 config["station_alt"],
             )
 
+        if config["sdr_type"] == "RTLSDR":
+            _sdr_type = f"RTLSDR x{config['sdr_quantity']}"
+        else:
+            _sdr_type = config["sdr_type"]
+
         _sondehub = SondehubUploader(
             user_callsign=config["habitat_uploader_callsign"],
             user_position=_sondehub_station_position,
             user_antenna=config["habitat_uploader_antenna"],
+            user_radio=_sdr_type,
             contact_email=config["sondehub_contact_email"],
             upload_rate=config["sondehub_upload_rate"],
         )

@@ -276,8 +276,16 @@ def telem_to_sondehub_format(
             _calbytes = codecs.decode(telemetry['rs41_subframe'], 'hex')
             _output['rs41_subframe'] = base64.b64encode(_calbytes).decode()
         except Exception as e:
-            logging.error(f"SondeHub Formatter - Error handling RS41 subframe data.")
+            logging.error(f"SondeHub Formatter - Error handling RS41 subframe data: {str(e)}")
 
+
+    if 'rawfrm' in telemetry:
+        # Complete Raw frame data
+        try:
+            _rawframe = codecs.decode(telemetry['rawfrm'], 'hex')
+            _output['raw'] = base64.b64encode(_rawframe).decode()
+        except Exception as e:
+            logging.error(f"SondeHub Formatter - Error handling raw frame data: {str(e)}")
 
     # Handle the additional SNR and frequency estimation if we have it
     if "snr" in telemetry:
@@ -313,6 +321,7 @@ class SondehubUploader(object):
         user_callsign="N0CALL",
         user_position=None,
         user_antenna="",
+        user_radio="",
         contact_email="",
         user_position_update_rate=6,
     ):
@@ -331,6 +340,7 @@ class SondehubUploader(object):
         self.user_callsign = user_callsign
         self.user_position = user_position
         self.user_antenna = user_antenna
+        self.user_radio = user_radio
         self.contact_email = contact_email
         self.user_position_update_rate = user_position_update_rate
 
@@ -379,7 +389,7 @@ class SondehubUploader(object):
             uploader_antenna = self.user_antenna
             )
 
-        # self.log_debug("Telem: %s" % str(_telem))
+        self.log_debug("Telem: %s" % str(_telem))
 
         # Add it to the queue if we are running.
         if self.input_processing_running and _telem:
@@ -424,6 +434,7 @@ class SondehubUploader(object):
                 self.actual_upload_rate = min(30,int(self.upload_rate*1.5))
             
             # Sleep while waiting for some new data.
+            self.actual_upload_rate = 1
             for i in range(self.actual_upload_rate):
                 time.sleep(1)
                 if self.input_processing_running == False:
@@ -556,6 +567,7 @@ class SondehubUploader(object):
             "uploader_callsign": self.user_callsign,
             "uploader_position": self.user_position,
             "uploader_antenna": self.user_antenna,
+            "uploader_radio": self.user_radio,
             "uploader_contact_email": self.contact_email,
             "mobile": False,  # Hardcoded mobile=false setting - Mobile stations should be using Chasemapper.
         }
