@@ -155,7 +155,8 @@ class SondeDecoder(object):
         experimental_decoder=False,
         save_raw_hex=False,
         wideband_sondes=False,
-        close_on_encrypted=True
+        close_on_encrypted=True,
+        upload_raw_frames=False
     ):
         """ Initialise and start a Sonde Decoder.
 
@@ -197,6 +198,7 @@ class SondeDecoder(object):
             wideband_sondes (bool): If True, use a wider bandwidth for iMet sondes. Does not affect settings for any other radiosonde types.
             close_on_encrypted (bool): If True, close the decoder when an encrypted sonde is detected, resulting in the frequency being locked out.
                     If False, we continue to pass data through the processing chain, but with different behaviour (e.g. no sondehub upload)
+            upload_raw_frames(bool): If True, enable uploading of raw frame data from some radiosonde types to SondeHub.
         """
         # Thread running flag
         self.decoder_running = True
@@ -234,6 +236,7 @@ class SondeDecoder(object):
         self.raw_file = None
         self.wideband_sondes = wideband_sondes
         self.close_on_encrypted = close_on_encrypted
+        self.upload_raw_frames = upload_raw_frames
 
         # Last decoded position of this sonde
         self.last_positions = {}
@@ -245,6 +248,11 @@ class SondeDecoder(object):
             self.raw_file_option = "-r"
         else:
             self.raw_file_option = ""
+
+        if self.upload_raw_frames:
+            self.upload_raw_frame_option = "--json_raw"
+        else:
+            self.upload_raw_frame_option = ""
 
         self.save_decode_iq_path = os.path.join(autorx.logging_path, f"decode_IQ_{self.sonde_freq}_{self.sonde_type}_{str(self.rtl_device_idx)}.raw")
         self.save_decode_audio_path = os.path.join(autorx.logging_path, f"decode_audio_{self.sonde_freq}_{self.sonde_type}_{str(self.rtl_device_idx)}.wav")
@@ -377,6 +385,8 @@ class SondeDecoder(object):
 
     def generate_decoder_command(self):
         """ Generate the shell command which runs the relevant radiosonde decoder - Standard decoders.
+
+        WARNING - This function will be refactored out of this code, since we shouldn't be using these FM-based demodulation anymore.
 
         Returns:
             str/None: The shell command which will be run in the decoder thread, or none if a valid decoder could not be found.
@@ -962,7 +972,7 @@ class SondeDecoder(object):
                 _baud_rate,
             )
 
-            decode_cmd = f"./rs41mod --ptu2 --json --jsnsubfrm1 --softin -i {self.raw_file_option} 2>/dev/null"
+            decode_cmd = f"./rs41mod --ptu2 --json --jsnsubfrm1 --softin -i {self.raw_file_option} {self.upload_raw_frame_option} 2>/dev/null"
 
             # RS41s transmit pulsed beacons - average over the last 2 frames, and use a peak-hold
             demod_stats = FSKDemodStats(averaging_time=2.0, peak_hold=True)
@@ -1177,7 +1187,7 @@ class SondeDecoder(object):
             )
 
             # M20 decoder
-            decode_cmd = f"./m10m20mod --json --ptu -vvv --softin -i {self.raw_file_option} 2>/dev/null"
+            decode_cmd = f"./m10m20mod --json --ptu -vvv --softin -i {self.raw_file_option} {self.upload_raw_frame_option} 2>/dev/null"
 
             # M10/M20 sondes transmit in short, irregular pulses - average over the last 2 frames, and use a peak hold
             demod_stats = FSKDemodStats(averaging_time=2.0, peak_hold=True)
@@ -1895,9 +1905,9 @@ class SondeDecoder(object):
             # Grab a snapshot of modem statistics, if we are using an experimental decoder.
             if self.demod_stats is not None:
                 if self.demod_stats.snr != -999.0:
-                    _telemetry["snr"] = self.demod_stats.snr
+                    _telemetry["snr"] = float(self.demod_stats.snr)
                     _telemetry["fest"] = self.demod_stats.fest
-                    _telemetry["ppm"] = self.demod_stats.ppm
+                    _telemetry["ppm"] = float(self.demod_stats.ppm)
 
                     # Calculate an estimate of the radiosonde's centre frequency, based on the SDR frequency
                     # and the modem's tone estimates.
