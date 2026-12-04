@@ -125,6 +125,7 @@ typedef struct {
     char dat_str[9][13+1];
     sn_t snc;
     pcksts_t pck[9];
+    pcksts_t ptuconf[4];
     option_t option;
     int ptu_out;
     char sensortyp;
@@ -370,7 +371,7 @@ static int dat_out(gpx_t *gpx, ui8_t *dat_bits, int ec) {
             if (ec > 0) {
                 ui8_t ecn = cnt_biterr(ec);
                 gpx->pck[fr_id].ec = ecn;
-                if ((gpx->option.dst || gpx->option.jsn) && ecn > 4) gpx->pck[fr_id].ec = -2; // threshold: #errors > 4
+                if ((gpx->option.dst || gpx->option.jsn) && ecn > 4) gpx->pck[fr_id].ec = -2; // threshold: #errors > 4 (13 codewords)
             }
         }
     }
@@ -713,6 +714,18 @@ static int conf_out(gpx_t *gpx, ui8_t *conf_bits, int ec) {
 
     conf_id = bits2val(conf_bits, 4);
 
+    if (conf_id >= 0 && conf_id <= 3) {
+        gpx->ptuconf[conf_id].ts = gpx->_frmcnt; // time_stamp,frame_count,...
+        if (gpx->option.ecc) {
+            gpx->ptuconf[conf_id].ec = ec; // option_ecc laesst -1 garnicht durch
+            if (ec > 0) {
+                ui8_t ecn = cnt_biterr(ec);
+                gpx->ptuconf[conf_id].ec = ecn;
+                if ((gpx->option.dst || gpx->option.jsn) && ecn > 2) gpx->ptuconf[conf_id].ec = -2; // threshold: #errors > 2 (7 codewords)
+            }
+        }
+    }
+
     if (conf_id > 4 && bits2val(conf_bits+8, 4*5) == 0) gpx->snc.nul_ch = bits2val(conf_bits, 8);
 
     dfm6typ = ((gpx->snc.nul_ch & 0xF0)==0x50) && (gpx->snc.nul_ch & 0x0F);
@@ -908,6 +921,8 @@ static void print_gpx(gpx_t *gpx) {
     int jsonout = 0;
     int start = 0;
     int repeat_gps = 0;
+    int temp_valid = 0;
+    pcksts_t temp_conf = gpx->ptuconf[(gpx->sensortyp=='P') ? 1 : 0 ];
 
     if (gpx->frnr > 0) start = 0x1000;
 
@@ -920,6 +935,9 @@ static void print_gpx(gpx_t *gpx) {
             if (gpx->pck[8].ts - gpx->pck[i].ts < 6.0)  { output |= (1<<i); }
         }
         //if (gpx->option.dst && gpx->pck[i].ec < 0) { output &= ~(1<<i); }
+    }
+    if (temp_conf.ec >= 0) {
+        temp_valid = (gpx->pck[8].ts - temp_conf.ts < 6.0);
     }
 
     jsonout = output;
@@ -1002,8 +1020,10 @@ static void print_gpx(gpx_t *gpx) {
                 if (gpx->option.ptu  &&  gpx->ptu_out) {
                     //float t = get_Temp(gpx);
                     if (gpx->T > -270.0f) {
-                        printf("  T=%.1fC ", gpx->T);     // 0xC:P+ DFM-09P , 0xC:T- DFM-17TU , 0xD:P- DFM-17P ?
-                        if (gpx->option.vbs == 3) printf(" (0x%X:%c%c) ", gpx->sonde_typ & 0xF, gpx->sensortyp, gpx->option.inv?'-':'+');
+                        if (!gpx->option.dst || temp_valid) {
+                            printf("  T=%.1fC ", gpx->T);     // 0xC:P+ DFM-09P , 0xC:T- DFM-17TU , 0xD:P- DFM-17P ?
+                            if (gpx->option.vbs == 3) printf(" (0x%X:%c%c) ", gpx->sonde_typ & 0xF, gpx->sensortyp, gpx->option.inv?'-':'+');
+                        }
                     }
                     if (gpx->option.dbg) {
                         float t0 = get_Temp0(gpx);
@@ -1109,7 +1129,7 @@ static void print_gpx(gpx_t *gpx) {
             if (gpx->ptu_out >= 0xA && gpx->status[0] > 0) { // DFM>=09(P): Battery (STM32)
                 printf(", \"batt\": %.2f", gpx->status[0]);
             }
-            if (gpx->ptu_out) { // get temperature
+            if (gpx->ptu_out && temp_valid) { // get temperature
                 //float t = get_Temp(gpx); // ecc-valid temperature?
                 if (gpx->T > -270.0f) printf(", \"temp\": %.1f", gpx->T);
             }
@@ -1150,6 +1170,7 @@ static void print_gpx(gpx_t *gpx) {
     }
 
     for (i = 0; i < 9; i++) gpx->pck[i].ec = -1;
+    // don't reset gpx->ptuconf[i].ec !
 }
 
 static int print_frame(gpx_t *gpx) {
@@ -1508,6 +1529,7 @@ int main(int argc, char **argv) {
     }
 
     for (k = 0; k < 9; k++) gpx.pck[k].ec = -1; // init ecc-status
+    for (k = 0; k < 4; k++) gpx.ptuconf[k].ec = -1;
 
     gpx.option.inv = option_inv;
     gpx.option.raw = option_raw;
