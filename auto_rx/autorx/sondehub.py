@@ -434,7 +434,6 @@ class SondehubUploader(object):
                 self.actual_upload_rate = min(30,int(self.upload_rate*1.5))
             
             # Sleep while waiting for some new data.
-            self.actual_upload_rate = 1
             for i in range(self.actual_upload_rate):
                 time.sleep(1)
                 if self.input_processing_running == False:
