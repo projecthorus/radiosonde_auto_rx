@@ -517,9 +517,6 @@ save_system_log = False
 # This is the equivalent of starting auto_rx with the -v option, but only takes effect after the config file is read.
 # This setting, in combination with save_system_log (above), can help provide detailed information when debugging
 # auto_rx operational issues.
-# WARNING WARNING
-# Enabling this may expose Apprise credentials in the debug log. Do not enable this if your auto_rx
-# Web interface is exposed to the internet!!!!
 enable_debug_logging = False
 
 # Enable logging of RS41 Calibration data ('subframe' data)

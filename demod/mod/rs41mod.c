@@ -155,7 +155,7 @@ typedef struct {
     char rstmp[10]; // RS41-SG, RS41-SGP, RS41-SGPE
     char rsm[10];   // RSM421
     int  aux;
-    char xdata[XDATA_LEN+16]; // xdata: aux_str1#aux_str2 ...
+    char xdata[XDATA_LEN+16]; // xdata: aux_str1#aux_str2 ... // assuming aux starts after standard frame
     option_t option;
     RS_t RS;
     ecdat_t ecdat;
@@ -1486,7 +1486,7 @@ static int get_Aux(gpx_t *gpx, int out, int pos) {
             auxlen = gpx->frame[pos+1];
             auxcrc = (pos+auxlen+3 < FRAME_LEN) ? (gpx->frame[pos+2+auxlen] | (gpx->frame[pos+2+auxlen+1]<<8)) : -1;
 
-            if ( auxcrc >= 0 && auxcrc == crc16(gpx->frame+pos+2, auxlen) ) {
+            if ( auxcrc >= 0 && auxcrc == crc16(gpx->frame+pos+2, auxlen) && n+auxlen < XDATA_LEN ) {
                 if (count7E == 0) {
                     if (out) fprintf(stdout, "\n # xdata = ");
                 }
@@ -1498,7 +1498,7 @@ static int get_Aux(gpx_t *gpx, int out, int pos) {
                 //fprintf(stdout, " # %02x : ", gpx->frame[pos7E+2]);
                 for (i = 1; i < auxlen; i++) {
                     ui8_t c = gpx->frame[pos+2+i]; // (char) or better < 0x7F
-                    if (c > 0x1E && c < 0x7F) {      // ASCII-only
+                    if (c > 0x1E && c < 0x7F) {    // ASCII-only
                         if (out) fprintf(stdout, "%c", c);
                         gpx->xdata[n++] = c;
                     }
