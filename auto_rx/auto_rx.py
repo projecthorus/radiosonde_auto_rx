@@ -897,6 +897,8 @@ def main():
     logging.getLogger("socketio").setLevel(logging.ERROR)
     logging.getLogger("engineio").setLevel(logging.ERROR)
     logging.getLogger("geventwebsocket").setLevel(logging.ERROR)
+    # Inhibit apprise debug logs to avoid leaking secrets
+    logging.getLogger("apprise").setLevel(logging.INFO)
 
     # Copy out timeout value, and convert to seconds.
     if args.timeout > 0:
