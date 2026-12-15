@@ -1194,6 +1194,17 @@ static int print_pos(gpx_t *gpx, int len, int bcOK, int csOK) {
                     ver_jsn = VER_JSN_STR;
                 #endif
                 if (ver_jsn && *ver_jsn != '\0') fprintf(stdout, ", \"version\": \"%s\"", ver_jsn);
+
+                // raw frame
+                if (gpx->option.jsn & 2) {
+                    int _j;
+                    fprintf(stdout, ", \"rawfrm\": \"");
+                    for (_j = 0; _j < len+1; _j++) {
+                        fprintf(stdout, "%02x", gpx->frame_bytes[_j]);
+                    }
+                    fprintf(stdout, "\"");
+                }
+
                 fprintf(stdout, " }\n");
                 fprintf(stdout, "\n");
             }
@@ -1560,7 +1571,7 @@ int main(int argc, char **argv) {
         else if   (strcmp(*argv, "--min") == 0) {
             option_min = 1;
         }
-        else if   (strcmp(*argv, "--json") == 0) { gpx.option.jsn = 1; }
+        else if   (strcmp(*argv, "--json") == 0) { gpx.option.jsn |= 1; }
         else if   (strcmp(*argv, "--jsn_cfq") == 0) {
             int frq = -1;  // center frequency / Hz
             ++argv;
@@ -1568,6 +1579,7 @@ int main(int argc, char **argv) {
             if (frq < 300000000) frq = -1;
             cfreq = frq;
         }
+        else if (strcmp(*argv, "--json_raw") == 0) { gpx.option.jsn |= 2; }
         else if (strcmp(*argv, "--rawhex") == 0) { rawhex = 2; }  // raw hex input
         else if (strcmp(*argv, "-") == 0) {
             int sample_rate = 0, bits_sample = 0, channels = 0;

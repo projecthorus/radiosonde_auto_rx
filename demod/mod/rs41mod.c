@@ -155,7 +155,7 @@ typedef struct {
     char rstmp[10]; // RS41-SG, RS41-SGP, RS41-SGPE
     char rsm[10];   // RSM421
     int  aux;
-    char xdata[XDATA_LEN+16]; // xdata: aux_str1#aux_str2 ...
+    char xdata[XDATA_LEN+16]; // xdata: aux_str1#aux_str2 ... // assuming aux starts after standard frame
     option_t option;
     RS_t RS;
     ecdat_t ecdat;
@@ -301,13 +301,14 @@ static int crc16(ui8_t data[], int len) {
             rem &= 0xFFFF;
         }
     }
-    return rem;
+    return rem; // >= 0 if CRC could be calculated
 }
 
 static int check_CRC(gpx_t *gpx, ui32_t pos, ui32_t pck) {
     ui32_t crclen = 0,
            crcdat = 0;
     // check only pck_type (variable len pcks 0x76, 0x7E)
+    if (pos + 1 >= FRAME_LEN) return -1;
     if (((pck>>8) & 0xFF) != gpx->frame[pos]) return -1;
     crclen = gpx->frame[pos+1];
     if (pos + crclen + 4 > FRAME_LEN) return -1;
@@ -522,7 +523,7 @@ static int get_FrameConf(gpx_t *gpx, int ofs) {
 
     if (crc == 0) {
         calfr = gpx->frame[pos_CalData+ofs];
-        if (gpx->calfrchk[calfr] == 0) // const?
+        if (calfr < 51 && gpx->calfrchk[calfr] == 0) // const?
         {                              // 0x32 not constant
             for (i = 0; i < 16; i++) {
                 gpx->calibytes[calfr*16 + i] = gpx->frame[pos_CalData+ofs+1+i];
@@ -1480,12 +1481,12 @@ static int get_Aux(gpx_t *gpx, int out, int pos) {
     if (frametype(gpx) <= 0) // pos7E == pos7611, 0x7E^0x76=0x08 ...
     {
         // 7Exx: xdata
-        while ( pos < FRAME_LEN  &&  gpx->frame[pos] == 0x7E ) {
+        while ( pos+1 < FRAME_LEN  &&  gpx->frame[pos] == 0x7E ) {
 
             auxlen = gpx->frame[pos+1];
-            auxcrc = gpx->frame[pos+2+auxlen] | (gpx->frame[pos+2+auxlen+1]<<8);
+            auxcrc = (pos+auxlen+3 < FRAME_LEN) ? (gpx->frame[pos+2+auxlen] | (gpx->frame[pos+2+auxlen+1]<<8)) : -1;
 
-            if ( pos + auxlen + 4 <= FRAME_LEN && auxcrc == crc16(gpx->frame+pos+2, auxlen) ) {
+            if ( auxcrc >= 0 && auxcrc == crc16(gpx->frame+pos+2, auxlen) && n+auxlen < XDATA_LEN ) {
                 if (count7E == 0) {
                     if (out) fprintf(stdout, "\n # xdata = ");
                 }
@@ -1497,7 +1498,7 @@ static int get_Aux(gpx_t *gpx, int out, int pos) {
                 //fprintf(stdout, " # %02x : ", gpx->frame[pos7E+2]);
                 for (i = 1; i < auxlen; i++) {
                     ui8_t c = gpx->frame[pos+2+i]; // (char) or better < 0x7F
-                    if (c > 0x1E && c < 0x7F) {      // ASCII-only
+                    if (c > 0x1E && c < 0x7F) {    // ASCII-only
                         if (out) fprintf(stdout, "%c", c);
                         gpx->xdata[n++] = c;
                     }
@@ -2389,6 +2390,17 @@ static int print_position(gpx_t *gpx, int ec) {
                             ver_jsn = VER_JSN_STR;
                         #endif
                         if (ver_jsn && *ver_jsn != '\0') fprintf(stdout, ", \"version\": \"%s\"", ver_jsn);
+
+                        // raw frame
+                        if (gpx->option.jsn & 2) {
+                            int _j;
+                            fprintf(stdout, ", \"rawfrm\": \"");
+                            for (_j = 0; _j < flen; _j++) {
+                                fprintf(stdout, "%02x", gpx->frame[_j]);
+                            }
+                            fprintf(stdout, "\"");
+                        }
+
                         fprintf(stdout, " }\n");
                         fprintf(stdout, "\n");
                     }
@@ -2701,7 +2713,7 @@ int main(int argc, char *argv[]) {
             option_min = 1;
         }
         else if   (strcmp(*argv, "--json") == 0) {
-            gpx.option.jsn = 1;
+            gpx.option.jsn |= 1;
             gpx.option.ecc = 2;
             gpx.option.crc = 1;
         }
@@ -2714,6 +2726,11 @@ int main(int argc, char *argv[]) {
         }
         else if   (strcmp(*argv, "--jsnsubfrm1") == 0) { gpx.option.cal = 1; }  // json cal/conf
         else if   (strcmp(*argv, "--jsnsubfrm2") == 0) { gpx.option.cal = 2; }  // json cal/conf
+        else if   (strcmp(*argv, "--json_raw") == 0) {
+            gpx.option.jsn |= 2;
+            gpx.option.ecc = 2;
+            gpx.option.crc = 1;
+        }
         else if   (strcmp(*argv, "--rawhex") == 0) { rawhex = 2; }  // raw hex input
         else if   (strcmp(*argv, "--xorhex") == 0) { rawhex = 2; xorhex = 1; }  // raw xor input
         else if (strcmp(*argv, "-") == 0) {
@@ -2767,7 +2784,7 @@ int main(int argc, char *argv[]) {
 
     gpx.calconf_subfrm = gpx.frame+pos_CalData;
     if (gpx.option.cal) {
-        gpx.option.jsn = 1;
+        gpx.option.jsn |= 1;
         gpx.option.ecc = 2;
         gpx.option.crc = 1;
     }
