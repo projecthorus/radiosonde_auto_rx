@@ -520,16 +520,6 @@ def read_auto_rx_config(filename, no_sdr_test=False):
             auto_rx_config["radius_temporary_block"] = False
 
         try:
-            auto_rx_config["aprs_use_custom_object_id"] = config.getboolean(
-                "aprs", "aprs_use_custom_object_id"
-            )
-        except:
-            logging.warning(
-                "Config - Did not find aprs_use_custom_object_id setting, using default (False)"
-            )
-            auto_rx_config["aprs_use_custom_object_id"] = False
-
-        try:
             auto_rx_config["aprs_port"] = config.getint("aprs", "aprs_port")
         except:
             logging.warning(
