@@ -1095,7 +1095,8 @@ static void proc_frame(gpx_t *gpx, int len) {
                     printf("\n");
                 }
 
-                if (gpx->option.raw == 0) print_frame(gpx, crc_err, len);
+                if (gpx->option.raw == 0 || gpx->option.jsn)
+                    print_frame(gpx, crc_err, len);
 
                 gpx->frm_pos = 0;
                 gpx->sf6 = 0;
@@ -1158,7 +1159,8 @@ static void proc_frame(gpx_t *gpx, int len) {
                 printf("\n");
             }
 
-            if (gpx->option.raw == 0) print_frame(gpx, crc_err, len);
+            if (gpx->option.raw == 0 || gpx->option.jsn)
+                print_frame(gpx, crc_err, len);
         }
     }
 
