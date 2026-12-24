@@ -705,7 +705,7 @@ class SondeDecoder(object):
                 decode_cmd += f" tee {self.save_decode_iq_path} |"
 
             # LMS6-1680 decoder
-            decode_cmd += f"./mk2a1680mod --iq 0.0 --lpIQ --lpbw 160 --decFM --dc --crc --json {self.raw_file_option} - 240000 16 2>/dev/null"
+            decode_cmd += f"./mk2a1680mod --iq 0.0 --lpIQ --lpbw 160 --decFM --dc --crc --json --ptu {self.raw_file_option} - 240000 16 2>/dev/null"
             # Settings for old decoder, which cares about FM inversion.
             # if self.inverted:
             #     self.log_debug("Using inverted MK2A decoder.")
@@ -741,7 +741,7 @@ class SondeDecoder(object):
             if self.save_decode_audio:
                 decode_cmd += f" tee {self.save_decode_audio_path} |"
 
-            decode_cmd += "./lms6Xmod --json 2>/dev/null"
+            decode_cmd += "./lms6Xmod --json --ptu 2>/dev/null"
 
         elif self.sonde_type == "MEISEI":
             # Meisei IMS-100 Sondes
@@ -1229,7 +1229,7 @@ class SondeDecoder(object):
                 _baud_rate,
             )
 
-            decode_cmd = f"./lms6Xmod --json --softin --vit2 -i {self.raw_file_option} 2>/dev/null"
+            decode_cmd = f"./lms6Xmod --json --ptu --softin --vit2 -i {self.raw_file_option} 2>/dev/null"
 
             # LMS sondes transmit continuously - average over the last 2 frames, and use a peak hold
             demod_stats = FSKDemodStats(averaging_time=2.0, peak_hold=True)
@@ -1351,7 +1351,7 @@ class SondeDecoder(object):
                 demod_cmd += f" tee {self.save_decode_iq_path} |"
 
             # LMS6-1680 decoder
-            demod_cmd += f"./mk2a1680mod --iq 0.0 --lpIQ --lpbw 160 --lpFM --dc --crc --json {self.raw_file_option} - 220000 16 2>/dev/null"
+            demod_cmd += f"./mk2a1680mod --iq 0.0 --lpIQ --lpbw 160 --lpFM --dc --crc --json --ptu {self.raw_file_option} - 220000 16 2>/dev/null"
             decode_cmd = None
             demod_stats = None
             self.rx_frequency = self.sonde_freq
