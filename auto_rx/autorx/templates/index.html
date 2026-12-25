@@ -919,7 +919,7 @@
                     };
                                             // Create markers
                     sonde_positions[msg.id].path = L.polyline([[msg.lat, msg.lon, msg.alt]],{title:msg.id + " Path", color:sonde_positions[msg.id].colour}).addTo(mymap);
-                    sonde_positions[msg.id].marker = L.marker([msg.lat, msg.lon, msg.alt],{title:msg.id, icon: sondeAscentIcons[sonde_positions[msg.id].colour]})
+                    sonde_positions[msg.id].marker = L.marker([msg.lat, msg.lon, msg.alt],{alt:msg.id, icon: sondeAscentIcons[sonde_positions[msg.id].colour]})
                         .bindTooltip(sondeTooltipContent(msg.id, msg),{permanent:false, direction:'right', className: 'sondeTooltip', offset: [10,0], interactive: false, opacity: 0.7})
                         .addTo(mymap);
 
