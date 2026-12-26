@@ -159,7 +159,7 @@
                 ],
                 rowSelected:function(row){
                     mymap.eachLayer(function(layer){
-                        if (row.getData().serial == layer['options']['title']) {
+                        if (row.getData().serial == layer['options']['alt']) {
                             new_icon = layer['options']['icon'];
                             new_icon.options.iconSize = [20, 20];
                             new_icon.options.iconAnchor = [10, 10];
@@ -169,7 +169,7 @@
                 },
                 rowDeselected:function(row){
                     mymap.eachLayer(function(layer){
-                        if (row.getData().serial == layer['options']['title']) {
+                        if (row.getData().serial == layer['options']['alt']) {
                             new_icon = layer['options']['icon'];
                             new_icon.options.iconSize = [15, 15];
                             new_icon.options.iconAnchor = [7.5, 7.5];
@@ -329,7 +329,7 @@
 
                     landingMarker = L.marker([landing_lat, landing_lon],
                         {
-                            title: value['serial'], 
+                            alt: value['serial'],
                             icon: landing_icon
                         })
                         .bindTooltip(landingIconTitle,{permanent:false,direction:'right'})
@@ -340,27 +340,27 @@
                                 new_icon.options.iconSize = [20, 20];
                                 new_icon.options.iconAnchor= [10, 10];
                                 mymap.eachLayer(function(layer){
-                                    if (layer['options']['title'] == value['serial']) {
+                                    if (layer['options']['alt'] == value['serial']) {
                                         new_icon2 = layer['options']['icon'];
                                         new_icon2.options.iconSize = [20, 20];
                                         new_icon2.options.iconAnchor = [10, 10];
                                         layer.setIcon(new_icon2);
                                     }
                                 });
-                                table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                             } else {
                                 new_icon = e.sourceTarget.options.icon;
                                 new_icon.options.iconSize = [15, 15];
                                 new_icon.options.iconAnchor= [7.5, 7.5];
                                 mymap.eachLayer(function(layer){
-                                    if (layer['options']['title'] == value['serial']) {
+                                    if (layer['options']['alt'] == value['serial']) {
                                         new_icon2 = layer['options']['icon'];
                                         new_icon2.options.iconSize = [15, 15];
                                         new_icon2.options.iconAnchor = [7.5, 7.5];
                                         layer.setIcon(new_icon2);
                                     }
                                 });
-                                table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                             }
                             e.sourceTarget.setIcon(new_icon);
                         });
@@ -432,7 +432,7 @@
 
                     launchMarker = L.marker([launch_lat, launch_lon],
                         {
-                            title: value['serial'], 
+                            alt: value['serial'],
                             icon: launch_icon
                         })
                         .bindTooltip(launchIconTitle,{permanent:false,direction:'right'})
@@ -443,27 +443,27 @@
                                 new_icon.options.iconSize = [20, 20];
                                 new_icon.options.iconAnchor= [10, 10];
                                 mymap.eachLayer(function(layer){
-                                    if (layer['options']['title'] == value['serial']) {
+                                    if (layer['options']['alt'] == value['serial']) {
                                         new_icon2 = layer['options']['icon'];
                                         new_icon2.options.iconSize = [20, 20];
                                         new_icon2.options.iconAnchor = [10, 10];
                                         layer.setIcon(new_icon2);
                                     }
                                 });
-                                table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                             } else {
                                 new_icon = e.sourceTarget.options.icon;
                                 new_icon.options.iconSize = [15, 15];
                                 new_icon.options.iconAnchor= [7.5, 7.5];
                                 mymap.eachLayer(function(layer){
-                                    if (layer['options']['title'] == value['serial']) {
+                                    if (layer['options']['alt'] == value['serial']) {
                                         new_icon2 = layer['options']['icon'];
                                         new_icon2.options.iconSize = [15, 15];
                                         new_icon2.options.iconAnchor = [7.5, 7.5];
                                         layer.setIcon(new_icon2);
                                     }
                                 });
-                                table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                             }
                             e.sourceTarget.setIcon(new_icon);
                         });
@@ -555,7 +555,7 @@
 
                                         launchMarker = L.marker([launch_lat, launch_lon],
                                             {
-                                                title: data['serial'], 
+                                                alt: data['serial'],
                                                 icon: launch_icon
                                             })
                                             .bindTooltip(launchIconTitle,{permanent:false,direction:'right'})
@@ -566,27 +566,27 @@
                                                     new_icon.options.iconSize = [20, 20];
                                                     new_icon.options.iconAnchor= [10, 10];
                                                     mymap.eachLayer(function(layer){
-                                                        if (layer['options']['title'] == data['serial']) {
+                                                        if (layer['options']['alt'] == data['serial']) {
                                                             new_icon2 = layer['options']['icon'];
                                                             new_icon2.options.iconSize = [20, 20];
                                                             new_icon2.options.iconAnchor = [10, 10];
                                                             layer.setIcon(new_icon2);
                                                         }
                                                     });
-                                                    table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                                    table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                                                 } else {
                                                     new_icon = e.sourceTarget.options.icon;
                                                     new_icon.options.iconSize = [15, 15];
                                                     new_icon.options.iconAnchor= [7.5, 7.5];
                                                     mymap.eachLayer(function(layer){
-                                                        if (layer['options']['title'] == data['serial']) {
+                                                        if (layer['options']['alt'] == data['serial']) {
                                                             new_icon2 = layer['options']['icon'];
                                                             new_icon2.options.iconSize = [15, 15];
                                                             new_icon2.options.iconAnchor = [7.5, 7.5];
                                                             layer.setIcon(new_icon2);
                                                         }
                                                     });
-                                                    table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                                    table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                                                 }
                                                 e.sourceTarget.setIcon(new_icon);
                                             });
@@ -640,7 +640,7 @@
 
                                         landingMarker = L.marker([landing_lat, landing_lon],
                                             {
-                                                title: data['serial'], 
+                                                alt: data['serial'],
                                                 icon: landing_icon
                                             })
                                             .bindTooltip(landingIconTitle,{permanent:false,direction:'right'})
@@ -651,27 +651,27 @@
                                                     new_icon.options.iconSize = [20, 20];
                                                     new_icon.options.iconAnchor= [10, 10];
                                                     mymap.eachLayer(function(layer){
-                                                        if (layer['options']['title'] == data['serial']) {
+                                                        if (layer['options']['alt'] == data['serial']) {
                                                             new_icon2 = layer['options']['icon'];
                                                             new_icon2.options.iconSize = [20, 20];
                                                             new_icon2.options.iconAnchor = [10, 10];
                                                             layer.setIcon(new_icon2);
                                                         }
                                                     });
-                                                    table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                                    table.selectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                                                 } else {
                                                     new_icon = e.sourceTarget.options.icon;
                                                     new_icon.options.iconSize = [15, 15];
                                                     new_icon.options.iconAnchor= [7.5, 7.5];
                                                     mymap.eachLayer(function(layer){
-                                                        if (layer['options']['title'] == data['serial']) {
+                                                        if (layer['options']['alt'] == data['serial']) {
                                                             new_icon2 = layer['options']['icon'];
                                                             new_icon2.options.iconSize = [15, 15];
                                                             new_icon2.options.iconAnchor = [7.5, 7.5];
                                                             layer.setIcon(new_icon2);
                                                         }
                                                     });
-                                                    table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.title));
+                                                    table.deselectRow(table.getRows().filter(row => row.getData().serial == e.sourceTarget.options.alt));
                                                 }
                                                 e.sourceTarget.setIcon(new_icon);
                                             });
@@ -707,7 +707,7 @@
 
                                     burstMarker = L.marker([burst_lat, burst_lon],
                                         {
-                                            title:burstIconTitle, 
+                                            alt:burstIconTitle,
                                             icon: burst_icon
                                         })
                                         .bindTooltip(burstIconTitle,{permanent:false,direction:'right'});
@@ -796,7 +796,7 @@
                     try {
                         if (layer['options']['icon']['options']['iconUrl'] == "static/img/landing_marker.png" || layer['options']['icon']['options']['iconUrl'] == "static/img/launch_marker.png") {
                             if (layer['options']['icon']['options']['iconSize'][0] == 15) {
-                                if (!shown.includes(layer['options']['title'])) {
+                                if (!shown.includes(layer['options']['alt'])) {
                                     mymap.removeLayer(layer);
                                 }
                             }
