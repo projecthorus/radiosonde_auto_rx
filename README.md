@@ -23,7 +23,8 @@ Meteomodem | M10 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: 
 Meteomodem | M20 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: (For some models) | :x:
 Intermet Systems | iMet-4 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark:
 Intermet Systems | iMet-54 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | Not Sent | :x:
-Lockheed Martin | LMS6-400/1680 | :heavy_check_mark: | :x: | :x: | :x: | Not Sent
+Lockheed Martin | LMS6-400 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: (approximate) | :x: | Not Sent
+Lockheed Martin | LMS6-1680 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: (approximate) | :x: | Not Sent
 Meisei | iMS-100 | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :x: | Not Sent
 Meisei | RS11G | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :x: | Not Sent
 Meteo-Radiy | MRZ-H1 (400 MHz) | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :x: | Not Sent

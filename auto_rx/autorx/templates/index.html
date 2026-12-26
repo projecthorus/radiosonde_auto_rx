@@ -655,6 +655,91 @@
                 ],
             });
 
+            // Link telemetry rows to their sonde tooltips using the realid index.
+            if (window.matchMedia("(any-hover: hover)").matches) {
+                let openedMarker, highlightedRow;
+
+                function hideRowTooltip() {
+                    openedMarker?.closeTooltip();
+                    openedMarker = null;
+                }
+
+                function showRowTooltip(event, row) {
+                    const marker = sonde_positions[row.getIndex()]?.marker;
+                    if (marker === openedMarker) return;
+                    hideRowTooltip();
+                    if (marker?.getTooltip() && !marker.isTooltipOpen()) {
+                        openedMarker = marker;
+                        marker.openTooltip();
+                    }
+                }
+
+                // Both themes put their row :hover colors inside @media rules.
+                const theme = document.getElementById("tabulatorsheet");
+                function applyRowHover() {
+                    if (!highlightedRow) return;
+                    const { element, backgroundColor } = highlightedRow;
+                    const state = element.classList.contains("tabulator-selected") ? "selected" : "selectable";
+                    const selector = ".tabulator-row.tabulator-" + state + ":hover";
+                    const rules = Array.from(theme.sheet?.cssRules ?? [])
+                        .flatMap(rule => rule instanceof CSSMediaRule ? Array.from(rule.cssRules) : rule);
+                    const hover = rules.find(rule => rule.selectorText === selector);
+                    element.style.backgroundColor = hover?.style.backgroundColor || backgroundColor;
+                }
+
+                function clearRowHighlight() {
+                    if (!highlightedRow) return;
+                    const { element, previousPage, temporaryPage, holder, minHeight, maxHeight, scroll } = highlightedRow;
+                    element.style.backgroundColor = highlightedRow.backgroundColor;
+                    highlightedRow = null;
+                    if (previousPage) {
+                        if (table.getPage() === temporaryPage) {
+                            table.setPage(Math.min(previousPage, table.getPageMax())).catch(console.warn);
+                        }
+                        holder.style.minHeight = minHeight;
+                        holder.style.maxHeight = maxHeight;
+                        holder.scrollTop = scroll;
+                    }
+                }
+
+                function highlightSondeRow({ tooltip }) {
+                    // A tooltip opened by the table already has native row hover.
+                    if (tooltip === openedMarker?.getTooltip()) return;
+                    const id = Object.keys(sonde_positions).find(k => sonde_positions[k].marker?.getTooltip() === tooltip);
+                    if (!id) return;
+                    clearRowHighlight();
+                    const row = table.getRow(id);
+                    if (!row) return;
+                    const element = row.getElement();
+                    const holder = document.querySelector("#telem_table .tabulator-tableholder");
+                    highlightedRow = { tooltip, element, holder, backgroundColor: element.style.backgroundColor };
+                    if (!element.isConnected && holder?.clientHeight && table.getPageMax() > 1) {
+                        // Tabulator rewrites height on page changes. Pin both limits to keep the map still.
+                        highlightedRow.previousPage = table.getPage();
+                        highlightedRow.minHeight = holder.style.minHeight;
+                        highlightedRow.maxHeight = holder.style.maxHeight;
+                        highlightedRow.scroll = holder.scrollTop;
+                        const height = holder.clientHeight + "px";
+                        holder.style.minHeight = height;
+                        holder.style.maxHeight = height;
+                        table.setPageToRow(id).catch(console.warn);
+                        highlightedRow.temporaryPage = table.getPage();
+                        holder.scrollTop = element.offsetTop - (holder.clientHeight - element.offsetHeight) / 2;
+                    }
+                    applyRowHover();
+                }
+
+                function unhighlightSondeRow({ tooltip }) {
+                    if (highlightedRow?.tooltip === tooltip) clearRowHighlight();
+                }
+
+                theme.addEventListener("load", applyRowHover);
+                table.on("rowMouseLeave", hideRowTooltip);
+                table.on("rowMouseOver", showRowTooltip);
+                mymap.on("tooltipopen", highlightSondeRow);
+                mymap.on("tooltipclose", unhighlightSondeRow);
+            }
+
             table.on("rowContext", function(e, row){
                 e.preventDefault();
                 //Highlight Sonde on map when row selected
@@ -919,7 +1004,7 @@
                     };
                                             // Create markers
                     sonde_positions[msg.id].path = L.polyline([[msg.lat, msg.lon, msg.alt]],{title:msg.id + " Path", color:sonde_positions[msg.id].colour}).addTo(mymap);
-                    sonde_positions[msg.id].marker = L.marker([msg.lat, msg.lon, msg.alt],{title:msg.id, icon: sondeAscentIcons[sonde_positions[msg.id].colour]})
+                    sonde_positions[msg.id].marker = L.marker([msg.lat, msg.lon, msg.alt],{alt:msg.id, icon: sondeAscentIcons[sonde_positions[msg.id].colour]})
                         .bindTooltip(sondeTooltipContent(msg.id, msg),{permanent:false, direction:'right', className: 'sondeTooltip', offset: [10,0], interactive: false, opacity: 0.7})
                         .addTo(mymap);
 
