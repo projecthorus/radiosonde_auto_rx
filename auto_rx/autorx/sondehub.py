@@ -278,6 +278,9 @@ def telem_to_sondehub_format(
         except Exception as e:
             logging.error(f"SondeHub Formatter - Error handling RS41 subframe data: {str(e)}")
 
+    # Difference between GPS and MSL, provided by some decoders.
+    if "diff_GPS_MSL" in telemetry:
+        _output["diff_GPS_MSL"] = telemetry["diff_GPS_MSL"]
 
     if 'rawfrm' in telemetry:
         # Complete Raw frame data
