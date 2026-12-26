@@ -122,7 +122,7 @@
                     {title:"Last H", field:"min_height", width:75, resizable:false, headerTooltip:"Last Observed Height",
                         formatter:function(cell, formatterParams, onRendered){
                             if (getCookie('imperial') == 'true') {
-                                return cell.getValue()*3.28084.toFixed(0) + " ft";
+                                return (cell.getValue() * 3.28084).toFixed(0) + " ft";
                             } else {
                                 return cell.getValue() + " m";
                             }
@@ -130,7 +130,7 @@
                     {title:"Last R", field:"last_range", width:75, resizable:false, headerTooltip:"Last Observed Range",
                         formatter:function(cell, formatterParams, onRendered){
                             if (getCookie('imperial') == 'true') {
-                                return cell.getValue()*0.621371.toFixed(0) + " mi";
+                                return (cell.getValue() * 0.621371).toFixed(0) + " mi";
                             } else {
                                 return cell.getValue() + " km";
                             }
@@ -138,7 +138,7 @@
                     {title:"Max R", field:"max_range", width:73, resizable:false, headerTooltip:"Maximum Observed Range",
                         formatter:function(cell, formatterParams, onRendered){
                             if (getCookie('imperial') == 'true') {
-                                return cell.getValue()*0.621371.toFixed(0) + " mi";
+                                return (cell.getValue() * 0.621371).toFixed(0) + " mi";
                             } else {
                                 return cell.getValue() + " km";
                             }
