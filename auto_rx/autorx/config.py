@@ -871,21 +871,20 @@ def read_auto_rx_config(filename, no_sdr_test=False):
                 logging.warning(f"Config - Could not parse apprise_urls config entry. Disabling apprise notifications. (Error: {str(e)})")
                 auto_rx_config["apprise_enabled"] = False
 
-            try:
-                auto_rx_config["upload_raw_frames"] = config.getboolean("sondehub", "upload_raw_frames")
-            except Exception as e:
-                # Keep this log message quiet for now.
-                logging.debug(
-                    "Config - No upload_raw_frames setting, using default (False)"
-                )
-                auto_rx_config["upload_raw_frames"] = False
-
-
         except Exception as e:
             logging.warning(
                 "Config - Missing Apprise notification settings (new in v1.9.1), defaulting to disabled."
             )
             auto_rx_config["apprise_enabled"] = False
+
+        try:
+            auto_rx_config["upload_raw_frames"] = config.getboolean("sondehub", "upload_raw_frames")
+        except Exception as e:
+            # Keep this log message quiet for now.
+            logging.debug(
+                "Config - No upload_raw_frames setting, using default (False)"
+            )
+            auto_rx_config["upload_raw_frames"] = False
 
         # If we are being called as part of a unit test, just return the config now.
         if no_sdr_test:
