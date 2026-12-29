@@ -124,6 +124,8 @@ typedef struct {
     hsbit_t frame[BITFRAME_LEN+4];  // char frame_bits[BITFRAME_LEN+4];
     char dat_str[9][13+1];
     sn_t snc;
+    ui32_t pending;
+    pcksts_t last_pck8;
     pcksts_t pck[9];
     pcksts_t ptuconf[4];
     option_t option;
@@ -343,187 +345,6 @@ static int cnt_biterr(int ec) {
         if ( (ec>>i)&1 ) ecn++;
     }
     return ecn;
-}
-
-static int dat_out(gpx_t *gpx, ui8_t *dat_bits, int ec) {
-    int i, ret = 0;
-    int fr_id;
-    // int jahr = 0, monat = 0, tag = 0, std = 0, min = 0;
-    int frnr = 0;
-    int msek = 0;
-    int lat = 0, lon = 0, alt = 0;
-    int mode = 2;
-    int nib;
-    int dvv;  // signed/unsigned 16bit
-
-    fr_id = bits2val(dat_bits+48, 4);
-
-    if (fr_id >= 0 && fr_id <= 8) {
-        for (i = 0; i < 13; i++) {
-            nib = bits2val(dat_bits+4*i, 4);
-            gpx->dat_str[fr_id][i] = nib2chr(nib);
-        }
-        gpx->dat_str[fr_id][13] = '\0';
-
-        gpx->pck[fr_id].ts = gpx->_frmcnt; // time_stamp,frame_count,...
-        if (gpx->option.ecc) {
-            gpx->pck[fr_id].ec = ec; // option_ecc laesst -1 garnicht durch
-            if (ec > 0) {
-                ui8_t ecn = cnt_biterr(ec);
-                gpx->pck[fr_id].ec = ecn;
-                if ((gpx->option.dst || gpx->option.jsn) && ecn > 4) gpx->pck[fr_id].ec = -2; // threshold: #errors > 4 (13 codewords)
-            }
-        }
-    }
-
-    // GPS data
-    // SiRF msg ID 41: Geodetic Navigation Data
-
-    if (fr_id == 0) {
-        //start = 0x1000;
-        mode = bits2val(dat_bits+16, 8);
-        if (mode > 1 && mode < 5) gpx->posmode = mode;
-        else gpx->posmode = -1;//2
-        frnr = bits2val(dat_bits+24, 8);
-        gpx->frnr = frnr;
-    }
-
-    if (gpx->posmode <= 2)
-    {
-        if (fr_id == 0) {
-        }
-        if (fr_id == 1) {
-            // 00..31: GPS-Sats in solution (bitmap)
-            gpx->gps.prn = bits2val(dat_bits, 32); // SV/PRN bitmask
-            gpx->gps.nPRN = 0; for (int j = 0; j < 32; j++)  { if ((gpx->gps.prn >> j)&1) gpx->gps.nPRN += 1; }
-            msek = bits2val(dat_bits+32, 16);  // UTC (= GPS - 18sec  ab 1.1.2017)
-            gpx->sek = msek/1000.0;
-        }
-
-        if (fr_id == 2) {
-            lat = bits2val(dat_bits, 32);
-            gpx->lat = lat/1e7;
-            dvv = (short)bits2val(dat_bits+32, 16);  // (short)? zusammen mit dir sollte unsigned sein
-            gpx->horiV = dvv/1e2;
-        }
-
-        if (fr_id == 3) {
-            lon = bits2val(dat_bits, 32);
-            gpx->lon = lon/1e7;
-            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
-            gpx->dir = dvv/1e2;
-        }
-
-        if (fr_id == 4) {
-            alt = bits2val(dat_bits, 32);
-            gpx->alt = alt/1e2; // GPS/Ellipsoid
-            dvv = (short)bits2val(dat_bits+32, 16);  // signed
-            gpx->vertV = dvv/1e2;
-        }
-
-        if (fr_id == 5) {
-            short dMSL = bits2val(dat_bits, 16);
-            gpx->gps.dMSL = dMSL/1e2;
-        }
-
-        if (fr_id == 6) { // sat data
-        }
-
-        if (fr_id == 7) { // sat data
-        }
-    }
-    else if (gpx->posmode == 3)  // cf. dfm-ts20170801.c
-    {
-        if (fr_id == 0) {
-            msek = bits2val(dat_bits, 16);
-            gpx->sek = msek/1000.0;
-            dvv = (short)bits2val(dat_bits+32, 16);
-            gpx->horiV = dvv/1e2;
-        }
-        if (fr_id == 1) {
-            lat = bits2val(dat_bits, 32);
-            gpx->lat = lat/1e7;
-            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
-            gpx->dir = dvv/1e2;
-        }
-
-        if (fr_id == 2) {
-            lon = bits2val(dat_bits, 32);
-            gpx->lon = lon/1e7;
-            dvv = (short)bits2val(dat_bits+32, 16);  // signed
-            gpx->vertV = dvv/1e2;
-        }
-
-        if (fr_id == 3) {
-            alt = bits2val(dat_bits, 32);
-            gpx->alt = alt/1e2; // mode>2: alt/MSL
-        }
-
-        if (fr_id == 5) {
-            lat = bits2val(dat_bits, 32);
-            gpx->lat2 = lat/1e7;
-            dvv = (short)bits2val(dat_bits+32, 16);  // (short)? zusammen mit dir sollte unsigned sein
-            gpx->horiV2 = dvv/1e2;
-        }
-
-        if (fr_id == 6) {
-            lon = bits2val(dat_bits, 32);
-            gpx->lon2 = lon/1e7;
-            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
-            gpx->dir2 = dvv/1e2;
-        }
-
-        if (fr_id == 7) {
-            alt = bits2val(dat_bits, 32);
-            gpx->alt2 = alt/1e2;
-            dvv = (short)bits2val(dat_bits+32, 16);  // signed
-            gpx->vertV2 = dvv/1e2;
-        }
-    }
-    else if (gpx->posmode == 4)  // XDATA: cf. DF9DQ https://github.com/einergehtnochrein/ra-firmware/tree/master/src/dfm
-    {
-        if (fr_id == 0) {
-            msek = bits2val(dat_bits, 16);
-            gpx->sek = msek/1000.0;
-            dvv = (short)bits2val(dat_bits+32, 16);
-            gpx->horiV = dvv/1e2;
-        }
-        if (fr_id == 1) {
-            lat = bits2val(dat_bits, 32);
-            gpx->lat = lat/1e7;
-            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
-            gpx->dir = dvv/1e2;
-        }
-
-        if (fr_id == 2) {
-            lon = bits2val(dat_bits, 32);
-            gpx->lon = lon/1e7;
-            dvv = (short)bits2val(dat_bits+32, 16);  // signed
-            gpx->vertV = dvv/1e2;
-        }
-
-        if (fr_id == 3) {
-            alt = bits2val(dat_bits, 32);
-            gpx->alt = alt/1e2; // mode>2: alt/MSL
-            for (int j = 0; j < 2; j++) gpx->xdata[j] = bits2val(dat_bits+32+8*j, 8);
-        }
-        if (fr_id > 3 && fr_id < 8) {
-            int ofs = fr_id - 4;
-            for (int j = 0; j < 6; j++) gpx->xdata[2+6*ofs+j] = bits2val(dat_bits+8*j, 8);
-        }
-    }
-
-    if (fr_id == 8) {
-        gpx->jahr  = bits2val(dat_bits,   12);
-        gpx->monat = bits2val(dat_bits+12, 4);
-        gpx->tag   = bits2val(dat_bits+16, 5);
-        gpx->std   = bits2val(dat_bits+21, 5);
-        gpx->min   = bits2val(dat_bits+26, 6);
-        gpx->gps.nSV = bits2val(dat_bits+32, 8);
-    }
-
-    ret = fr_id;
-    return ret;
 }
 
 // DFM-06 (NXP8)
@@ -929,20 +750,28 @@ static void print_gpx(gpx_t *gpx) {
     output |= start;
 
 
-    for (i = 0; i < 9/*8*/; i++) { // trigger: pck8
+    for (i = 0; i < 9/*8*/; i++) { // trigger: pck8 or pck0 (pck8 not always present)
         if ( !( (gpx->option.dst || gpx->option.jsn) && gpx->pck[i].ec < 0) )
         {
-            if (gpx->pck[8].ts - gpx->pck[i].ts < 6.0)  { output |= (1<<i); }
+            if (gpx->_frmcnt - gpx->pck[i].ts < 6.0)  { output |= (1<<i); }
         }
         //if (gpx->option.dst && gpx->pck[i].ec < 0) { output &= ~(1<<i); }
     }
+    if (gpx->pck[8].ec < 0) {
+        // pck0: sek
+        if (gpx->_frmcnt - gpx->last_pck8.ts < gpx->sek*9/2.0f) {
+            if ( !( (gpx->option.dst || gpx->option.jsn) && gpx->last_pck8.ec < 0) ) {
+                output |= (1<<8);
+            }
+        }
+    }
     if (temp_conf.ec >= 0) {
-        temp_valid = (gpx->pck[8].ts - temp_conf.ts < 6.0);
+        temp_valid = (gpx->_frmcnt - temp_conf.ts < 6.0);
     }
 
     jsonout = output;
 
-    contgps = ((output & 0x11F) == 0x11F); // 0,1,2,3,4,8  (incl. xdata ID=0x01)
+    contgps = ((output & 0x11F) == 0x11F); // 0,1,2,3,4[,8]  (incl. xdata ID=0x01)
     if (gpx->posmode == 4) { // xdata
         contaux = ((output & 0xF8) == 0xF8); // 3,4,5,6,7
     }
@@ -1173,6 +1002,198 @@ static void print_gpx(gpx_t *gpx) {
     // don't reset gpx->ptuconf[i].ec !
 }
 
+static int dat_out(gpx_t *gpx, ui8_t *dat_bits, int ec) {
+    int i, ret = 0;
+    int fr_id;
+    // int jahr = 0, monat = 0, tag = 0, std = 0, min = 0;
+    int frnr = 0;
+    int msek = 0;
+    int lat = 0, lon = 0, alt = 0;
+    int mode = 2;
+    int nib;
+    int dvv;  // signed/unsigned 16bit
+
+    fr_id = bits2val(dat_bits+48, 4);
+
+   if (fr_id == 0) { // pck0: sek
+        if (gpx->pending && (gpx->_frmcnt - gpx->last_pck8.ts) < gpx->sek*9/2.0f) {
+            print_gpx(gpx);
+            gpx->pending = 0;
+        }
+   }
+
+   if (fr_id >= 0 && fr_id <= 8) {
+        for (i = 0; i < 13; i++) {
+            nib = bits2val(dat_bits+4*i, 4);
+            gpx->dat_str[fr_id][i] = nib2chr(nib);
+        }
+        gpx->dat_str[fr_id][13] = '\0';
+
+        gpx->pck[fr_id].ts = gpx->_frmcnt; // time_stamp,frame_count,...
+        if (gpx->option.ecc) {
+            gpx->pck[fr_id].ec = ec; // option_ecc laesst -1 garnicht durch
+            if (ec > 0) {
+                ui8_t ecn = cnt_biterr(ec);
+                //gpx->pck[fr_id].ec = ecn;
+                if ((gpx->option.dst || gpx->option.jsn) && ecn > 4) gpx->pck[fr_id].ec = 0xFFFF2000; // threshold: #errors > 4 (13 codewords)
+            }
+        }
+        gpx->pending |= (1 << fr_id);
+    }
+
+    // GPS data
+    // SiRF msg ID 41: Geodetic Navigation Data
+
+    if (fr_id == 0) {
+        //start = 0x1000;
+        mode = bits2val(dat_bits+16, 8);
+        if (mode > 1 && mode < 5) gpx->posmode = mode;
+        else gpx->posmode = -1;//2
+        frnr = bits2val(dat_bits+24, 8);
+        gpx->frnr = frnr;
+    }
+
+    if (gpx->posmode <= 2)
+    {
+        if (fr_id == 0) {
+        }
+        if (fr_id == 1) {
+            // 00..31: GPS-Sats in solution (bitmap)
+            gpx->gps.prn = bits2val(dat_bits, 32); // SV/PRN bitmask
+            gpx->gps.nPRN = 0; for (int j = 0; j < 32; j++)  { if ((gpx->gps.prn >> j)&1) gpx->gps.nPRN += 1; }
+            msek = bits2val(dat_bits+32, 16);  // UTC (= GPS - 18sec  ab 1.1.2017)
+            gpx->sek = msek/1000.0;
+        }
+
+        if (fr_id == 2) {
+            lat = bits2val(dat_bits, 32);
+            gpx->lat = lat/1e7;
+            dvv = (short)bits2val(dat_bits+32, 16);  // (short)? zusammen mit dir sollte unsigned sein
+            gpx->horiV = dvv/1e2;
+        }
+
+        if (fr_id == 3) {
+            lon = bits2val(dat_bits, 32);
+            gpx->lon = lon/1e7;
+            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
+            gpx->dir = dvv/1e2;
+        }
+
+        if (fr_id == 4) {
+            alt = bits2val(dat_bits, 32);
+            gpx->alt = alt/1e2; // GPS/Ellipsoid
+            dvv = (short)bits2val(dat_bits+32, 16);  // signed
+            gpx->vertV = dvv/1e2;
+        }
+
+        if (fr_id == 5) {
+            short dMSL = bits2val(dat_bits, 16);
+            gpx->gps.dMSL = dMSL/1e2;
+        }
+
+        if (fr_id == 6) { // sat data
+        }
+
+        if (fr_id == 7) { // sat data
+        }
+    }
+    else if (gpx->posmode == 3)  // cf. dfm-ts20170801.c
+    {
+        if (fr_id == 0) {
+            msek = bits2val(dat_bits, 16);
+            gpx->sek = msek/1000.0;
+            dvv = (short)bits2val(dat_bits+32, 16);
+            gpx->horiV = dvv/1e2;
+        }
+        if (fr_id == 1) {
+            lat = bits2val(dat_bits, 32);
+            gpx->lat = lat/1e7;
+            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
+            gpx->dir = dvv/1e2;
+        }
+
+        if (fr_id == 2) {
+            lon = bits2val(dat_bits, 32);
+            gpx->lon = lon/1e7;
+            dvv = (short)bits2val(dat_bits+32, 16);  // signed
+            gpx->vertV = dvv/1e2;
+        }
+
+        if (fr_id == 3) {
+            alt = bits2val(dat_bits, 32);
+            gpx->alt = alt/1e2; // mode>2: alt/MSL
+        }
+
+        if (fr_id == 5) {
+            lat = bits2val(dat_bits, 32);
+            gpx->lat2 = lat/1e7;
+            dvv = (short)bits2val(dat_bits+32, 16);  // (short)? zusammen mit dir sollte unsigned sein
+            gpx->horiV2 = dvv/1e2;
+        }
+
+        if (fr_id == 6) {
+            lon = bits2val(dat_bits, 32);
+            gpx->lon2 = lon/1e7;
+            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
+            gpx->dir2 = dvv/1e2;
+        }
+
+        if (fr_id == 7) {
+            alt = bits2val(dat_bits, 32);
+            gpx->alt2 = alt/1e2;
+            dvv = (short)bits2val(dat_bits+32, 16);  // signed
+            gpx->vertV2 = dvv/1e2;
+        }
+    }
+    else if (gpx->posmode == 4)  // XDATA: cf. DF9DQ https://github.com/einergehtnochrein/ra-firmware/tree/master/src/dfm
+    {
+        if (fr_id == 0) {
+            msek = bits2val(dat_bits, 16);
+            gpx->sek = msek/1000.0;
+            dvv = (short)bits2val(dat_bits+32, 16);
+            gpx->horiV = dvv/1e2;
+        }
+        if (fr_id == 1) {
+            lat = bits2val(dat_bits, 32);
+            gpx->lat = lat/1e7;
+            dvv = bits2val(dat_bits+32, 16) & 0xFFFF;  // unsigned
+            gpx->dir = dvv/1e2;
+        }
+
+        if (fr_id == 2) {
+            lon = bits2val(dat_bits, 32);
+            gpx->lon = lon/1e7;
+            dvv = (short)bits2val(dat_bits+32, 16);  // signed
+            gpx->vertV = dvv/1e2;
+        }
+
+        if (fr_id == 3) {
+            alt = bits2val(dat_bits, 32);
+            gpx->alt = alt/1e2; // mode>2: alt/MSL
+            for (int j = 0; j < 2; j++) gpx->xdata[j] = bits2val(dat_bits+32+8*j, 8);
+        }
+        if (fr_id > 3 && fr_id < 8) {
+            int ofs = fr_id - 4;
+            for (int j = 0; j < 6; j++) gpx->xdata[2+6*ofs+j] = bits2val(dat_bits+8*j, 8);
+        }
+    }
+
+    if (fr_id == 8) { // sometimes skipped
+        gpx->jahr  = bits2val(dat_bits,   12);
+        gpx->monat = bits2val(dat_bits+12, 4);
+        gpx->tag   = bits2val(dat_bits+16, 5);
+        gpx->std   = bits2val(dat_bits+21, 5);
+        gpx->min   = bits2val(dat_bits+26, 6);
+        gpx->gps.nSV = bits2val(dat_bits+32, 8);
+        gpx->last_pck8 = gpx->pck[8];
+        print_gpx(gpx);
+        gpx->pending = 0;
+    }
+
+    ret = fr_id;
+    return ret;
+}
+
 static int print_frame(gpx_t *gpx) {
     int i;
     int nib = 0;
@@ -1268,11 +1289,9 @@ static int print_frame(gpx_t *gpx) {
             }
             if (ret1 == 0 || ret1 > 0 || gpx->option.ecc == 2) {
                 frid = dat_out(gpx, block_dat1, ret1);
-                if (frid == 8) print_gpx(gpx);
             }
             if (ret2 == 0 || ret2 > 0 || gpx->option.ecc == 2) {
                 frid = dat_out(gpx, block_dat2, ret2);
-                if (frid == 8) print_gpx(gpx);
             }
 
         }
@@ -1280,9 +1299,7 @@ static int print_frame(gpx_t *gpx) {
 
             conf_out(gpx, block_conf, ret0);
             frid = dat_out(gpx, block_dat1, ret1);
-            if (frid == 8) print_gpx(gpx);
             frid = dat_out(gpx, block_dat2, ret2);
-            if (frid == 8) print_gpx(gpx);
 
         }
     }
