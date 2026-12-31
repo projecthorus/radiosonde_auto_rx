@@ -125,6 +125,7 @@ typedef struct {
     char dat_str[9][13+1];
     sn_t snc;
     ui32_t pending;
+    int pck0;
     pcksts_t last_pck8;
     pcksts_t pck[9];
     pcksts_t ptuconf[4];
@@ -514,6 +515,7 @@ static int reset_cfgchk(gpx_t *gpx) {
     int j;
     for (j = 0; j < 9; j++) gpx->cfgchk24[j] = 0;
     gpx->cfgchk = 0;
+    gpx->pck0 = 0;
     gpx->ptu_out = 0;
     //gpx->gps.dMSL = 0;
     *gpx->SN_out = '\0';
@@ -745,7 +747,7 @@ static void print_gpx(gpx_t *gpx) {
     int temp_valid = 0;
     pcksts_t temp_conf = gpx->ptuconf[(gpx->sensortyp=='P') ? 1 : 0 ];
 
-    if (gpx->frnr > 0) start = 0x1000;
+    if (gpx->pck0 && gpx->last_pck8.ts > 0) start = 0x1000;
 
     output |= start;
 
@@ -758,7 +760,6 @@ static void print_gpx(gpx_t *gpx) {
         //if (gpx->option.dst && gpx->pck[i].ec < 0) { output &= ~(1<<i); }
     }
     if (gpx->pck[8].ec < 0) {
-        // pck0: sek
         if (gpx->_frmcnt - gpx->last_pck8.ts < gpx->sek*9/2.0f) {
             if ( !( (gpx->option.dst || gpx->option.jsn) && gpx->last_pck8.ec < 0) ) {
                 output |= (1<<8);
@@ -1015,7 +1016,7 @@ static int dat_out(gpx_t *gpx, ui8_t *dat_bits, int ec) {
 
     fr_id = bits2val(dat_bits+48, 4);
 
-   if (fr_id == 0) { // pck0: sek
+   if (fr_id == 0) { // pck0: counter
         if (gpx->pending && (gpx->_frmcnt - gpx->last_pck8.ts) < gpx->sek*9/2.0f) {
             print_gpx(gpx);
             gpx->pending = 0;
@@ -1045,12 +1046,17 @@ static int dat_out(gpx_t *gpx, ui8_t *dat_bits, int ec) {
     // SiRF msg ID 41: Geodetic Navigation Data
 
     if (fr_id == 0) {
-        //start = 0x1000;
         mode = bits2val(dat_bits+16, 8);
         if (mode > 1 && mode < 5) gpx->posmode = mode;
         else gpx->posmode = -1;//2
         frnr = bits2val(dat_bits+24, 8);
-        gpx->frnr = frnr;
+        if (frnr > 0 || (mode >= 2 && mode <= 4)) {
+            gpx->frnr = frnr;
+            gpx->pck0 = 1;
+        }
+        else {
+            gpx->pck0 = 0;
+        }
     }
 
     if (gpx->posmode <= 2)
