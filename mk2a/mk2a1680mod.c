@@ -1705,6 +1705,23 @@ static char sync[]   = "0010100111""0010100111""0010100111""0010100111"; // CA C
 #define BITFRAME_LEN    (FRAME_LEN*BITS)
 
 
+// LMS6-1680 PTU
+#define PTU_NCAL    8       // config pages, 1 page (16 byte) per frame
+#define PTU_CALLEN  (PTU_NCAL*16)
+
+typedef struct {
+    ui32_t id16;            // SN (lower 2 byte) the calibration belongs to
+    int    frnr;            // frame of T,TH,RH
+    ui8_t  pages;           // bitmask: received config pages
+    ui8_t  cal[PTU_CALLEN];
+    int    dT_ok;
+    int    dT_frnr;
+    float  dT;              // T(RH-sensor) - T(air), sent every 8th frame only
+    float  T;               // air temperature / C
+    float  TH;              // RH-sensor temperature / C
+    float  RH;              // relative humidity / %
+} ptu_t;
+
 typedef struct {
     int frnr;
     int prev_frnr;
@@ -1721,6 +1738,7 @@ typedef struct {
     //int freq;
     int jsn_freq;   // freq/kHz (SDR)
     option_t option;
+    ptu_t ptu;
 } gpx_t;
 
 
@@ -1947,6 +1965,160 @@ static int get_GPSvel24(gpx_t *gpx) {
     return 0;
 }
 
+/* -------------------------------------------------------------------------- */
+/*
+ * LMS6-1680 PTU  (from firmware V1.06, ST72F324)
+ *
+ * subframe 0x(2452)4D:
+ *   [10]     number of sensor slots (13)
+ *   [11..49] 13 sensor slots, 3 byte each:
+ *     bit 23..17: N     = number of oscillator periods
+ *     bit 16.. 0: ticks = elapsed timer ticks (0.25us)
+ *     period = ticks/N ,  0 = no measurement
+ *     slot  1    : pressure sensor (not decoded)
+ *     slot  2    : air temperature thermistor (555, R||560k)
+ *     slot  3    : capacitive humidity sensor (own oscillator)
+ *     slot  6    : reference 0 Ohm
+ *     slot  7    : reference 39.2k
+ *     slot  8..11: open input, i.e. 560k only
+ *     slot 12    : thermistor at the humidity sensor, only if (frnr%8)==0
+ *   [50..65] config page (frnr%8), 8*16 byte = flash 0xE000..0xE07F, big endian:
+ *     0x48 f32 b1,c1,d1                air thermistor
+ *     0x54 u16 lock-in resistance/Ohm  (25C)
+ *     0x56 u16 TRC*1e4                 (not used here, effect approx. 0.1K)
+ *     0x58 u16,u16                     humidity sensor (not used here)
+ *     0x5C u16 lock-in resistance/Ohm, 0x5E u16 TRC*1e4, 0x60 f32 b2,c2,d2: thermistor at RH-sensor
+ *
+ *   1/T = 1/298.15 + b*x + c*x^2 + d*x^3 ,  x = ln(R/R_lockin)
+ *
+ * Humidity: nominal characteristic, fitted to a NWS sounding (72649, 2021-07-13 12Z).
+ * The individual humidity calibration (0x58) is not applied: +/- some %RH.
+ */
+#define pos_PTUNUM    10
+#define pos_PTU       11
+#define pos_PTUCAL    50
+#define PTU_NSLOTS    13
+
+#define PTU_R0       560.0e3   // parallel resistor
+#define PTU_RREF_MIN  36.0e3   // slot 7: 39.2k
+#define PTU_RREF_MAX  42.0e3
+#define PTU_RH_P0    28008.0   // ticks, dry
+#define PTU_RH_DP       75.33  // ticks / %RH
+#define PTU_NONE_T    (-999.0)  // exact in float
+#define PTU_NONE_RH     (-1.0)
+
+static float ptu_period(gpx_t *gpx, int slot) {
+    ui8_t *b = gpx->frame_bytes + pos_PTU + 3*slot;
+    ui32_t v = (b[0]<<16) | (b[1]<<8) | b[2];
+    ui32_t n = v >> 17;
+    if (n == 0) return 0.0;
+    return (v & 0x1FFFF) / (float)n;
+}
+
+static float ptu_calf32(ui8_t *b) {
+    ui32_t u = ((ui32_t)b[0]<<24) | (b[1]<<16) | (b[2]<<8) | b[3];
+    float f;
+    if ((u & 0x7F800000) == 0x7F800000) return 0.0; // Inf/NaN, fails range check
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+// period -> resistance, by the 0-Ohm and open-input references of the same frame
+static float ptu_res(float p, float p_short, float p_open) {
+    float s = (p - p_short) / (p_open - p_short);  // = R||R0 / R0
+    if (s <= 0.0 || s >= 0.999) return -1.0;
+    return PTU_R0 * s/(1.0-s);
+}
+
+// cal: lock-in (u16) at ofsR, coefficients (3*f32) at ofsC
+static float ptu_temp(ptu_t *ptu, float R, int ofsR, int ofsC) {
+    float Rl = (ptu->cal[ofsR]<<8) | ptu->cal[ofsR+1];
+    float b = ptu_calf32(ptu->cal+ofsC);
+    float c = ptu_calf32(ptu->cal+ofsC+4);
+    float d = ptu_calf32(ptu->cal+ofsC+8);
+    float x, T;
+    if (R <= 0.0) return PTU_NONE_T;
+    // plausibility, also rejects unknown calibration layouts
+    if ( !(Rl > 5e3   && Rl < 15e3) )  return PTU_NONE_T;
+    if ( !(b > 2.0e-4 && b < 3.2e-4) ) return PTU_NONE_T;
+    if ( !(fabs(c) < 1e-5 && fabs(d) < 1e-6) ) return PTU_NONE_T;
+    x = log(R/Rl);
+    T = 1.0/(1.0/298.15 + x*(b + x*(c + x*d))) - 273.15;
+    if ( !(T > -100.0 && T < 70.0) ) return PTU_NONE_T;
+    return T;
+}
+
+static float ptu_es(float T) { // Magnus, over water
+    return 6.112 * exp(17.62*T/(243.12+T));
+}
+
+// subframe 0x4D, only if CRC ok
+static int get_PTU(gpx_t *gpx) {
+    ptu_t *ptu = &gpx->ptu;
+    int frnr = (gpx->frame_bytes[pos_FrameNb]<<8) | gpx->frame_bytes[pos_FrameNb+1];
+    ui32_t id16 = (gpx->frame_bytes[pos_SondeID]<<8) | gpx->frame_bytes[pos_SondeID+1];
+    int page = frnr % PTU_NCAL;
+    int j, n;
+    float p, p_short, p_open, Rref, T2;
+
+    ptu->T  = PTU_NONE_T;
+    ptu->TH = PTU_NONE_T;
+    ptu->RH = PTU_NONE_RH;
+    ptu->frnr = frnr;
+
+    if (gpx->frame_bytes[pos_PTUNUM] != PTU_NSLOTS) return -1;
+
+    if (ptu->id16 != id16) {
+        memset(ptu->cal, 0, PTU_CALLEN);
+        ptu->pages = 0;
+        ptu->dT_ok = 0;
+        ptu->id16 = id16;
+    }
+    memcpy(ptu->cal + 16*page, gpx->frame_bytes+pos_PTUCAL, 16);
+    ptu->pages |= 1 << page;
+
+    p_open = 0.0;
+    n = 0;
+    for (j = 8; j < 12; j++) {
+        p = ptu_period(gpx, j);
+        if (p > 0.0) { p_open += p; n++; }
+    }
+    if (n == 0) return -1;
+    p_open /= (float)n;
+    p_short = ptu_period(gpx, 6);
+    if (p_short <= 0.0 || p_short > 0.5*p_open) return -1;
+
+    Rref = ptu_res(ptu_period(gpx, 7), p_short, p_open);
+    if (Rref < PTU_RREF_MIN || Rref > PTU_RREF_MAX) return -1;
+
+    p = ptu_period(gpx, 2);
+    if (p > 0.0 && (ptu->pages & 0x30) == 0x30) {
+        ptu->T = ptu_temp(ptu, ptu_res(p, p_short, p_open), 0x54, 0x48);
+    }
+    if (ptu->T <= PTU_NONE_T) return -1;
+
+    p = ptu_period(gpx, 12);
+    if (p > 0.0 && (ptu->pages & 0x60) == 0x60) {
+        T2 = ptu_temp(ptu, ptu_res(p, p_short, p_open), 0x5C, 0x60);
+        if (T2 > PTU_NONE_T) {
+            ptu->dT = T2 - ptu->T;
+            ptu->dT_frnr = frnr;
+            ptu->dT_ok = 1;
+        }
+    }
+
+    p = ptu_period(gpx, 3);
+    n = frnr - ptu->dT_frnr;
+    if (ptu->dT_ok && n >= 0 && n < 120 && p > 20000.0 && p < 45000.0) {
+        ptu->TH = ptu->T + ptu->dT;
+        ptu->RH = (p - PTU_RH_P0) / PTU_RH_DP * ptu_es(ptu->TH)/ptu_es(ptu->T);
+        if (ptu->RH <   0.0) ptu->RH = 0.0;
+        if (ptu->RH > 100.0) ptu->RH = 100.0;
+    }
+
+    return 0;
+}
+
 static void print_frame(gpx_t *gpx, int len, dsp_t *dsp) {
 
     int i, crc_err = 0;
@@ -1988,7 +2160,12 @@ static void print_frame(gpx_t *gpx, int len, dsp_t *dsp) {
             }
         }
 
+        if (gpx->option.ptu && !crc_err && gpx->frame_bytes[OFS] == 0x4D  &&  flen >= pos_PTUCAL+16+2) {
+            get_PTU(gpx);
+        }
+
         if (gpx->frame_bytes[OFS] == 0x54  &&  len/BITS > pos_GPSalt+4) {
+            int ptu_ok = 0;
 
             get_FrameNb(gpx);
             get_GPStime(gpx);
@@ -2031,6 +2208,14 @@ static void print_frame(gpx_t *gpx, int len, dsp_t *dsp) {
             printf("  vH: %.1fm/s  D: %.1f  vV: %.1fm/s ", gpx->vH, gpx->vD, gpx->vV);
             //if (gpx->option.verbose == 2) printf("  (%.1f ,%.1f,%.1f) ", gpx->vE, gpx->vN, gpx->vU);
 
+            // PTU is sent in the preceding 0x4D-subframe
+            ptu_ok = (gpx->option.ptu && !crc_err && gpx->ptu.pages && gpx->ptu.frnr == gpx->frnr
+                      && gpx->ptu.id16 == (gpx->id & 0xFFFF));
+            if (ptu_ok) {
+                if (gpx->ptu.T > -273.0) printf("  T=%.1fC ", gpx->ptu.T);
+                if (gpx->ptu.RH > -0.5)  printf(" RH=%.0f%% ", gpx->ptu.RH);
+            }
+
             if (gpx->option.crc) {
                 if (crc_err==0) printf(" [OK]"); else printf(" [NO]");
             }
@@ -2046,6 +2231,10 @@ static void print_frame(gpx_t *gpx, int len, dsp_t *dsp) {
                         printf("{ \"type\": \"%s\"", "LMS");
                         printf(", \"frame\": %d, \"id\": \"LMS6-%d\", \"datetime\": \"%02d:%02d:%06.3fZ\", \"lat\": %.5f, \"lon\": %.5f, \"alt\": %.5f, \"vel_h\": %.5f, \"heading\": %.5f, \"vel_v\": %.5f",
                                gpx->frnr, gpx->id, gpx->std, gpx->min, gpx->sek, gpx->lat, gpx->lon, gpx->alt, gpx->vH, gpx->vD, gpx->vV );
+                        if (ptu_ok) {
+                            if (gpx->ptu.T > -273.0) printf(", \"temp\": %.1f", gpx->ptu.T);
+                            if (gpx->ptu.RH > -0.5)  printf(", \"humidity\": %.1f", gpx->ptu.RH);
+                        }
                         printf(", \"subtype\": \"%s\"", "MK2A");
                         if (gpx->jsn_freq > 0) {
                             printf(", \"freq\": %d", gpx->jsn_freq);
@@ -2127,6 +2316,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "  options:\n");
             fprintf(stderr, "       -v, --verbose\n");
             fprintf(stderr, "       -r, --raw\n");
+            fprintf(stderr, "       --ptu        (LMS6-1680: temperature, humidity)\n");
             return 0;
         }
         else if ( (strcmp(*argv, "-v") == 0) || (strcmp(*argv, "--verbose") == 0) ) {
@@ -2141,6 +2331,7 @@ int main(int argc, char **argv) {
             gpx.option.inv = 1;
         }
         else if   (strcmp(*argv, "--crc") == 0) { gpx.option.crc = 1; }
+        else if   (strcmp(*argv, "--ptu") == 0) { gpx.option.ptu = 1; }
 
         else if   (strcmp(*argv, "--ths") == 0) {
             ++argv;
